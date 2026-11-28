@@ -45,7 +45,13 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Update="certs\api-certificate.pfx">
+    <None Update="certs\ca_bundle.crt">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </None>
+    <None Update="certs\certificate.crt">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </None>
+    <None Update="certs\private.key">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>
   </ItemGroup>

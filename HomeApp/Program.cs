@@ -7,10 +7,12 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
+using Org.BouncyCastle.Tls;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.Formats.Webp;
 using SixLabors.ImageSharp.Processing;
 using System.Reflection;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 
 namespace HomeApp
@@ -26,17 +28,26 @@ namespace HomeApp
             // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
             builder.Services.AddOpenApi();
 
-            var certPath = Path.GetFullPath("./certs/api-certificate.pfx");
 
-            Console.WriteLine($"Certificaatpad: {certPath}");
-            Console.WriteLine($"Bestand bestaat: {File.Exists(certPath)}");
+            builder.Logging.AddConsole();
 
+            builder.Logging.AddFilter(
+                "Microsoft.AspNetCore.Server.Kestrel",
+                LogLevel.Debug
+            );
+
+            builder.Logging.AddFilter(
+                "Microsoft.AspNetCore.Server.Kestrel.Https",
+                LogLevel.Trace
+            );
+
+            /*
             var cert = new System.Security.Cryptography.X509Certificates.X509Certificate2(
                 certPath,
                 "MijnSterkWachtwoord123!"
             );
-
-            Console.WriteLine($"Certificaat geladen: {cert.Subject}");
+           
+            Console.WriteLine($"Certificaat geladen: {cert.Subject}"); */
             builder.Services.AddCors(options =>
             {
                 options.AddPolicy("AllowReactApp", policy =>
@@ -63,20 +74,49 @@ namespace HomeApp
                         "https://192.168.1.139:5064"
                         ).AllowAnyHeader().AllowAnyMethod().AllowCredentials();
                 });
-            });
+            });/*
             Console.WriteLine($"Subject: {cert.Subject}");
             Console.WriteLine($"HasPrivateKey: {cert.HasPrivateKey}");
-            Console.WriteLine($"NotAfter: {cert.NotAfter}");
+            Console.WriteLine($"NotAfter: {cert.NotAfter}");*/
+            bool keyExists = File.Exists("./certs/private.key");
+            bool certExists = File.Exists("./certs/certificate.crt");
+
+            Console.WriteLine($"Bestand bestaat: {keyExists && certExists}");
+
+
+
+            var pemCertificate = X509Certificate2.CreateFromPemFile(
+     "./certs/certificate.crt",
+     "./certs/private.key"
+ );
+
+            var pfx = pemCertificate.Export(X509ContentType.Pfx);
+
+            var certificate = X509CertificateLoader.LoadPkcs12(
+                pfx,
+                null,
+                X509KeyStorageFlags.UserKeySet |
+                X509KeyStorageFlags.PersistKeySet
+            );
+
+
+            Console.WriteLine($"HasPrivateKey: {certificate.HasPrivateKey}");
+
+
+            Console.WriteLine("Subject: " + certificate.Subject);
+            Console.WriteLine("Issuer: " + certificate.Issuer);
+            Console.WriteLine("HasPrivateKey: " + certificate.HasPrivateKey);
+            Console.WriteLine("NotBefore: " + certificate.NotBefore);
+            Console.WriteLine("NotAfter: " + certificate.NotAfter);
+            Console.WriteLine("Public key: " + certificate.PublicKey.Oid.FriendlyName);
+            Console.WriteLine("Signature: " + certificate.SignatureAlgorithm.FriendlyName);
             builder.WebHost.ConfigureKestrel(options =>
             {
                 options.ListenAnyIP(443, listenOptions =>
                 {
-                    listenOptions.UseHttps(cert);
+                    listenOptions.UseHttps(certificate);
                 });
-                options.ListenAnyIP(80, listenOptions =>
-                {
-                   
-                });
+
             });
 
 
@@ -85,35 +125,25 @@ namespace HomeApp
                 options.UseNpgsql(builder.Configuration.GetConnectionString("Postgres"));
             });
             builder.Services.AddScoped<LoginService>();
-            builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-    .AddJwtBearer(options =>
-    {
-        options.TokenValidationParameters = new TokenValidationParameters
-        {
-            ValidateIssuerSigningKey = true,
-
-            IssuerSigningKey = new SymmetricSecurityKey(
-                Encoding.UTF8.GetBytes(
-                    builder.Configuration["Auth:HashPass"]!
-                )
-            ),
-
-            ValidateIssuer = false,
-            ValidateAudience = false,
-            ValidateLifetime = true
-        };
-        options.Events = new JwtBearerEvents
-        {
-            OnAuthenticationFailed = context =>
+            builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
             {
-                Console.WriteLine(
-                    $"JWT ERROR: {context.Exception.Message}"
-                );
-
-                return Task.CompletedTask;
-            }
-        };
-    });
+                options.TokenValidationParameters = new TokenValidationParameters
+                {
+                    ValidateIssuerSigningKey = true,
+                    IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(builder.Configuration["Auth:HashPass"]!)),
+                    ValidateIssuer = false,
+                    ValidateAudience = false,
+                    ValidateLifetime = true
+                };
+                options.Events = new JwtBearerEvents
+                {
+                    OnAuthenticationFailed = context =>
+                    {
+                        Console.WriteLine($"JWT ERROR: {context.Exception.Message}");
+                        return Task.CompletedTask;
+                    }
+                };
+            });
             builder.Services.AddTransient<MailService>();
             builder.Services.AddSwaggerGen(options =>
             {
