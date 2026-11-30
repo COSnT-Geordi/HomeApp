@@ -31,12 +31,13 @@ namespace HomeApp.SqlModels
         [Column("is_reviewed")]
 
         public bool IsReviewed { get; set; }
+        [Column("email")]
+        public string? Email { get;  set; }
 
 
         public List<Article> Articles { get; set; } = [];
         public List<Album> Albums { get; set; } = [];
         public List<DbFile> DbFiles { get; set; } = [];
         public List<UserSharing> UserSharings { get; set; } = [];
-
     }
 }

@@ -56,10 +56,19 @@ namespace HomeApp.Controllers
 
             var principal = ControllerHelper.GetTokenFromRequest(Request);
 
-            if (principal.UserID == 0) return Unauthorized();
-            // Console.WriteLine(token);
+            if (principal?.UserID == 0) return Unauthorized();
 
             return Ok();
+
+        }
+        [Authorize]
+        [HttpGet("userdetail")]
+        public async Task<User> GetuserDetail()
+        {
+            var principal = ControllerHelper.GetTokenFromRequest(Request);
+            if (principal?.UserID == 0) return new SqlModels.User { };
+
+            return _loginService.GetUserDetail(principal);
 
         }
 

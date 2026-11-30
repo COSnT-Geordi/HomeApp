@@ -1,12 +1,13 @@
-﻿using HomeApp.SqlModels;
+﻿using HomeApp.Common;
+using HomeApp.Models;
+using HomeApp.SqlModels;
+using Microsoft.AspNetCore.Identity.Data;
+using Microsoft.IdentityModel.Tokens;
+using Org.BouncyCastle.Asn1.Ocsp;
+using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
-using System.IdentityModel.Tokens.Jwt;
-using Microsoft.IdentityModel.Tokens;
-using Microsoft.AspNetCore.Identity.Data;
-using HomeApp.Common;
-using HomeApp.Models;
 
 namespace HomeApp.Services
 {
@@ -14,7 +15,7 @@ namespace HomeApp.Services
     {
         private IConfiguration _configuration;
         private HomeDbContext _context;
-        public LoginService(HomeDbContext context,IConfiguration configuration)
+        public LoginService(HomeDbContext context, IConfiguration configuration)
         {
             _configuration = configuration;
             _context = context;
@@ -25,17 +26,17 @@ namespace HomeApp.Services
         /// </summary>
         /// <param name="signUpRequest"></param>
         /// <returns>string exists,success,failed</returns>
-        public string SignUp(SignUpRequest signUpRequest) 
+        public string SignUp(SignUpRequest signUpRequest)
         {
             var user = _context?.Users?.ToList()?.SingleOrDefault(u => u?.Username?.ToLower() == signUpRequest.UserName.ToLower());
             if (user != null) return "exists";
             try
             {
-                _context.Users.Add(new User 
+                _context.Users.Add(new User
                 {
                     ID = 0,
                     Username = signUpRequest.UserName,
-                    Role= "USER",
+                    Role = "USER",
                     IsReviewed = false,
                     Creation_date = DateTime.Now.ToUniversalTime(),
                     Password = Hash(signUpRequest.Password.Trim()),
@@ -50,37 +51,43 @@ namespace HomeApp.Services
 
         }
 
+        public User GetUserDetail(Principal? principal)
+        {
+            var user = _context?.Users?.ToList()?.SingleOrDefault(u => u?.ID == principal?.UserID);
+
+
+            return new User
+            {
+                Username = user?.Username,
+                Role = user?.Role,
+                IsReviewed = user?.IsReviewed ?? false,
+                Creation_date = user?.Creation_date??DateTime.MinValue,
+                Email = user?.Email??"",
+                ID = user?.ID??-1,
+            };
+
+        }
+
         public string Login(LoginRequest request)
         {
             var passwordHashed = Hash(request.Password.Trim());
-           var user =  _context?.Users?.ToList()?.SingleOrDefault(u => u?.Username?.ToLower() == request.Email.ToLower() && u?.Password?.Trim() == passwordHashed);
+            var user = _context?.Users?.ToList()?.SingleOrDefault(u => u?.Username?.ToLower() == request.Email.ToLower() && u?.Password?.Trim() == passwordHashed);
 
-            if(user == null) return string.Empty;
-            if(!user.IsReviewed) return string.Empty;
+            if (user == null) return string.Empty;
+            if (!user.IsReviewed) return string.Empty;
 
             string? pass = _configuration["Auth:HashPass"];
             var claims = new[]
             {
                 new Claim(ClaimTypes.NameIdentifier, user.ID.ToString()),
-                new Claim(ClaimTypes.Email, user.Username??""),
-                new Claim(ClaimTypes.Role,user.Role??""), 
+                new Claim(ClaimTypes.Name, user.Username??""),
+                new Claim(ClaimTypes.Email, user.Email??""),
+                new Claim(ClaimTypes.Role,user.Role??""),
             };
 
-            var key = new SymmetricSecurityKey(
-                Encoding.UTF8.GetBytes(pass!)
-            );
-
-            var credentials = new SigningCredentials(
-                key,
-                SecurityAlgorithms.HmacSha256
-            );
-
-            var token = new JwtSecurityToken(
-                claims: claims,
-                expires: DateTime.UtcNow.AddHours(24),
-                signingCredentials: credentials
-            );
-
+            var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(pass!));
+            var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
+            var token = new JwtSecurityToken(claims: claims, expires: DateTime.UtcNow.AddHours(24), signingCredentials: credentials);
             return new JwtSecurityTokenHandler().WriteToken(token);
         }
 

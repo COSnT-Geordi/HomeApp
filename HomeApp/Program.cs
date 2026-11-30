@@ -11,9 +11,12 @@ using Org.BouncyCastle.Tls;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.Formats.Webp;
 using SixLabors.ImageSharp.Processing;
+using System.Net.Mail;
 using System.Reflection;
+using System.Security.Claims;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
+using Yarp.ReverseProxy.Transforms;
 
 namespace HomeApp
 {
@@ -71,6 +74,7 @@ namespace HomeApp
                         "https://192.168.1.139:5173",
                         "https://127.0.0.1:5064",
                         "https://192.168.1.139",
+                        "https://192.168.1.140",
                         "https://192.168.1.139:5064"
                         ).AllowAnyHeader().AllowAnyMethod().AllowCredentials();
                 });
@@ -85,10 +89,7 @@ namespace HomeApp
 
 
 
-            var pemCertificate = X509Certificate2.CreateFromPemFile(
-     "./certs/certificate.crt",
-     "./certs/private.key"
- );
+            var pemCertificate = X509Certificate2.CreateFromPemFile("./certs/certificate.crt", "./certs/private.key");
 
             var pfx = pemCertificate.Export(X509ContentType.Pfx);
 
@@ -98,11 +99,7 @@ namespace HomeApp
                 X509KeyStorageFlags.UserKeySet |
                 X509KeyStorageFlags.PersistKeySet
             );
-
-
             Console.WriteLine($"HasPrivateKey: {certificate.HasPrivateKey}");
-
-
             Console.WriteLine("Subject: " + certificate.Subject);
             Console.WriteLine("Issuer: " + certificate.Issuer);
             Console.WriteLine("HasPrivateKey: " + certificate.HasPrivateKey);
@@ -116,7 +113,10 @@ namespace HomeApp
                 {
                     listenOptions.UseHttps(certificate);
                 });
+                options.ListenAnyIP(80, listenOptions =>
+                {
 
+                });
             });
 
 
@@ -144,6 +144,57 @@ namespace HomeApp
                     }
                 };
             });
+            builder.Services.AddAuthorization(options =>
+            {
+                options.AddPolicy("FileXUser", policy =>
+                {
+                    policy.RequireAuthenticatedUser();
+                });
+            });
+            builder.Services.AddReverseProxy().LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"))
+                .AddTransforms(transformBuilder =>
+                {
+                    transformBuilder.AddRequestTransform(context =>
+                    {
+                        var logger = context.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("FileXProxy");
+                        var request = context.ProxyRequest;
+                        var user = context.HttpContext.User;
+
+                        logger.LogInformation("FileX proxy request: {Path}; Authenticated: {Authenticated}", context.HttpContext.Request.Path, user.Identity?.IsAuthenticated);
+
+                        // Verwijder de oorspronkelijke JWT-header.
+                        request.Headers.Remove("Authorization");
+
+                        // Verwijder alle headers die de browser zelf kan aanleveren.
+                        var headersToRemove = request.Headers
+                            .Where(h => h.Key.StartsWith(
+                                "X-Auth-",
+                                StringComparison.OrdinalIgnoreCase))
+                            .Select(h => h.Key)
+                            .ToList();
+
+                        foreach (var header in headersToRemove)
+                        {
+                            request.Headers.Remove(header);
+                        }
+
+                        // Haal de geverifieerde e-mail uit de JWT-claims.
+                        var email = user.FindFirst("email")?.Value ?? user.FindFirst(ClaimTypes.Email)?.Value;
+                        logger.LogInformation($"email in httpcontext: {email}");
+                        if (string.IsNullOrWhiteSpace(email) || !MailAddress.TryCreate(email, out var mail))
+                        {
+                            context.HttpContext.Response.StatusCode = 403;
+                            return ValueTask.CompletedTask;
+                        }
+
+                        // Voeg de vertrouwde identiteit toe.
+                        request.Headers.TryAddWithoutValidation("X-Auth-User", mail.Address.ToLowerInvariant());
+
+                        return ValueTask.CompletedTask;
+                    });
+                    transformBuilder.AddPathRemovePrefix("/filex");
+                });
+
             builder.Services.AddTransient<MailService>();
             builder.Services.AddSwaggerGen(options =>
             {
@@ -204,6 +255,9 @@ namespace HomeApp
             app.UseAuthentication();
 
             app.UseAuthorization();
+
+            app.MapReverseProxy();
+
             app.MapControllers();
             //  var scope = app.Services.CreateScope();
 
