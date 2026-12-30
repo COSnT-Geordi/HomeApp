@@ -73,6 +73,7 @@ namespace HomeApp
                         "https://amaidassimpel.be",
                         "https://127.0.0.1:5173",
                         "https://localhost",
+                        "https://136.144.243.4",
                         "https://192.168.1.139:5173",
                         "https://127.0.0.1:5064",
                         "https://192.168.1.139",
