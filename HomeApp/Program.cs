@@ -3,6 +3,7 @@ using HomeApp.Common;
 using HomeApp.Services;
 using HomeApp.SqlModels;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.IdentityModel.Tokens;
@@ -159,6 +160,7 @@ namespace HomeApp
                     policy.RequireAuthenticatedUser();
                 });
             });
+            
             builder.Services.AddReverseProxy()
                 .LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"))
                 .AddTransforms(transformBuilder =>
@@ -262,7 +264,12 @@ namespace HomeApp
             app.UseAuthentication();
 
             app.UseAuthorization();
-
+            app.UseForwardedHeaders(new ForwardedHeadersOptions
+            {
+                ForwardedHeaders = ForwardedHeaders.XForwardedFor
+                     | ForwardedHeaders.XForwardedProto
+                     | ForwardedHeaders.XForwardedHost
+            });
             app.MapReverseProxy();
 
             app.MapControllers();
