@@ -153,35 +153,32 @@ namespace HomeApp
                 {
                     policy.RequireAuthenticatedUser();
                 });
+                options.AddPolicy("NextCloud", policy =>
+                {
+                    policy.RequireAuthenticatedUser();
+                });
             });
-            builder.Services.AddReverseProxy().LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"))
+            builder.Services.AddReverseProxy()
+                .LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"))
                 .AddTransforms(transformBuilder =>
                 {
                     transformBuilder.AddRequestTransform(context =>
                     {
+                         return ValueTask.CompletedTask; ;
                         var logger = context.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("FileXProxy");
                         var request = context.ProxyRequest;
                         var user = context.HttpContext.User;
-
                         logger.LogInformation("FileX proxy request: {Path}; Authenticated: {Authenticated}", context.HttpContext.Request.Path, user.Identity?.IsAuthenticated);
 
-                        // Verwijder de oorspronkelijke JWT-header.
                         request.Headers.Remove("Authorization");
 
-                        // Verwijder alle headers die de browser zelf kan aanleveren.
-                        var headersToRemove = request.Headers
-                            .Where(h => h.Key.StartsWith(
-                                "X-Auth-",
-                                StringComparison.OrdinalIgnoreCase))
-                            .Select(h => h.Key)
-                            .ToList();
+                        var headersToRemove = request.Headers.Where(h => h.Key.StartsWith("X-Auth-", StringComparison.OrdinalIgnoreCase)).Select(h => h.Key).ToList();
 
                         foreach (var header in headersToRemove)
                         {
                             request.Headers.Remove(header);
                         }
 
-                        // Haal de geverifieerde e-mail uit de JWT-claims.
                         var email = user.FindFirst("email")?.Value ?? user.FindFirst(ClaimTypes.Email)?.Value;
                         logger.LogInformation($"email in httpcontext: {email}");
                         if (string.IsNullOrWhiteSpace(email) || !MailAddress.TryCreate(email, out var mail))
