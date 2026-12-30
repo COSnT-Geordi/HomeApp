@@ -5,7 +5,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
 	 
-	<SixLaborsLicenseFile>C:\Users\geord\Documents\sixlabors.lic</SixLaborsLicenseFile>
+	<SixLaborsLicenseFile>licences\sixlabors.lic</SixLaborsLicenseFile>
 
   </PropertyGroup>
 

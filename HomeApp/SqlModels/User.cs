@@ -24,6 +24,12 @@ namespace HomeApp.SqlModels
         [Column("password")]
 
         public string? Password { get; set; } = "";
+        [Column("file_root_location")]
+
+        public string? FileRootLocation { get; set; } = "";
+        [Column("current_file_system_location")]
+
+        public string? CurrentFileSystemLocation { get; set; } = "";
 
         [Column("creation_date")]
 
