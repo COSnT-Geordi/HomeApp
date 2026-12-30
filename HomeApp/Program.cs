@@ -230,7 +230,8 @@ namespace HomeApp
 
             var location = builder.Configuration.GetValue<string>("Paths:FileUploadLocationOptimized");
             //app.UseHttpsRedirection()
-            app.MapStaticAssets();
+            app.UseDefaultFiles();
+            app.UseStaticFiles();
             Console.WriteLine($"ContentRoot: {app.Environment.ContentRootPath}");
 
             Console.WriteLine($"WebRoot: {app.Environment.WebRootPath}");
