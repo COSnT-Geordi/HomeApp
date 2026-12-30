@@ -56,7 +56,7 @@ namespace HomeApp
                 options.AddPolicy("AllowReactApp", policy =>
                 {
                     policy.WithOrigins(
-                        "http://localhost:5173", 
+                        "http://localhost:5173",
                         "http://localhost",
                         "http://78.23.192.63:5064",
                         "http://78.23.192.63",
@@ -231,6 +231,11 @@ namespace HomeApp
             var location = builder.Configuration.GetValue<string>("Paths:FileUploadLocationOptimized");
             //app.UseHttpsRedirection()
             app.MapStaticAssets();
+            Console.WriteLine($"ContentRoot: {app.Environment.ContentRootPath}");
+
+            Console.WriteLine($"WebRoot: {app.Environment.WebRootPath}");
+
+            Console.WriteLine($"File exists: {File.Exists(Path.Combine(app.Environment.WebRootPath ?? "", "assets", "QueryClientProvider-CJB-XOjO.js"))}");
             app.UseStaticFiles(new StaticFileOptions
             {
                 FileProvider = new PhysicalFileProvider(location!),
